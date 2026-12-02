@@ -9,7 +9,7 @@ generated_at: 2026-11-20
 
 Forward-planned (origin: designed). Layer indexes:
 
-- Endpoints: [backend/backend-index.md](./backend/backend-index.md) (12 endpoints)
-- Entities: [database/database-index.md](./database/database-index.md) (4 entities)
+- Endpoints: [backend/backend-index.md](./backend/backend-index.md) (17 endpoints)
+- Entities: [database/database-index.md](./database/database-index.md) (6 entities)
 
 Pages live in the frontend repo: `frontend/context/code-context/frontend/frontend-index.md`. Cross-repo edge: Web → API over REST (INT-006).
