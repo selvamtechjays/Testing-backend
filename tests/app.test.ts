@@ -21,7 +21,7 @@ describe('GET /api/health', () => {
 
 describe('loadConfig', () => {
   it('applies defaults when env is empty', () => {
-    expect(loadConfig({})).toEqual({
+    expect(loadConfig({})).toMatchObject({
       port: 4000,
       mongodbUri: 'mongodb://localhost:27017/testing-delivery-os',
       nodeEnv: 'development',

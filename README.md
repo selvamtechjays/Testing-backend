@@ -29,21 +29,26 @@ cp .env.example .env   # set PORT, MONGODB_URI
 
 ## Endpoints
 
-| Method | Path                 | Purpose                                                            |
-| ------ | -------------------- | ------------------------------------------------------------------ |
-| GET    | `/api/health`        | Liveness probe — `{ status, db }`                                  |
-| POST   | `/api/auth/register` | Public. Creates an account and signs the user in (see below)       |
-| POST   | `/api/auth/login`    | Public. Signs in with username and password (see Sessions)         |
-| POST   | `/api/auth/logout`   | Public. Ends the presented session; always `204`                   |
-| GET    | `/api/auth/me`       | Signed-in only. Returns `{ user: { id, username } }`               |
-| GET    | `/api/tasks`         | Signed-in only. The caller's tasks, newest first (see Tasks)       |
-| POST   | `/api/tasks`         | Signed-in only. Adds a pending task (see Tasks)                    |
-| PATCH  | `/api/tasks/:id`     | Signed-in only. Edits the title and/or status (see Tasks)          |
-| DELETE | `/api/tasks/:id`     | Signed-in only. Deletes the caller's task for good (see Tasks)     |
-| GET    | `/api/tags`          | Signed-in only. The caller's tags with task counts (see Tags)      |
-| POST   | `/api/tags`          | Signed-in only. Creates a tag (see Tags)                           |
-| PATCH  | `/api/tags/:id`      | Signed-in only. Renames and/or recolours a tag (see Tags)          |
-| DELETE | `/api/tags/:id`      | Signed-in only. Deletes a tag and removes it from tasks (see Tags) |
+| Method | Path                          | Purpose                                                            |
+| ------ | ----------------------------- | ------------------------------------------------------------------ |
+| GET    | `/api/health`                 | Liveness probe — `{ status, db }`                                  |
+| POST   | `/api/auth/register`          | Public. Creates an account and signs the user in (see below)       |
+| POST   | `/api/auth/login`             | Public. Signs in with username and password (see Sessions)         |
+| POST   | `/api/auth/logout`            | Public. Ends the presented session; always `204`                   |
+| GET    | `/api/auth/me`                | Signed-in only. Returns `{ user: { id, username } }`               |
+| GET    | `/api/tasks`                  | Signed-in only. The caller's tasks, newest first (see Tasks)       |
+| POST   | `/api/tasks`                  | Signed-in only. Adds a pending task (see Tasks)                    |
+| PATCH  | `/api/tasks/:id`              | Signed-in only. Edits the title and/or status (see Tasks)          |
+| DELETE | `/api/tasks/:id`              | Signed-in only. Deletes the caller's task for good (see Tasks)     |
+| GET    | `/api/tags`                   | Signed-in only. The caller's tags with task counts (see Tags)      |
+| POST   | `/api/tags`                   | Signed-in only. Creates a tag (see Tags)                           |
+| PATCH  | `/api/tags/:id`               | Signed-in only. Renames and/or recolours a tag (see Tags)          |
+| DELETE | `/api/tags/:id`               | Signed-in only. Deletes a tag and removes it from tasks (see Tags) |
+| POST   | `/api/ai/quick-add`           | Signed-in only. Turns a sentence into a draft (see AI quick add)   |
+| GET    | `/api/ai/drafts/:id`          | Signed-in only. Reads one of the caller's drafts                   |
+| POST   | `/api/ai/drafts/:id/confirm`  | Signed-in only. Turns a draft into a task, with optional edits     |
+| POST   | `/api/ai/drafts/:id/discard`  | Signed-in only. Discards a draft                                   |
+| POST   | `/api/ai/drafts/:id/feedback` | Signed-in only. Good or bad, once per draft                        |
 
 ## Error responses
 
@@ -60,7 +65,7 @@ Every error, including an unmatched route, is JSON with exactly one top-level ke
 ```
 
 `fields` appears only for `VALIDATION`. Codes: `VALIDATION`, `BAD_REQUEST` (malformed or oversized JSON),
-`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `NOT_FOUND`, `USERNAME_TAKEN`, `RATE_LIMITED` (HTTP 429, with a
+`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `NOT_FOUND`, `CONFLICT`, `USERNAME_TAKEN`, `RATE_LIMITED` (HTTP 429, with a
 `Retry-After` header), `SERVICE_UNAVAILABLE` (HTTP 503: database unreachable; the password-hash queue is full, with
 `Retry-After: 5`; or a tag create lost repeated slot races under heavy concurrent creates, with no `Retry-After`, so
 retry), `INTERNAL`. Throw `ApiError` for expected failures and use `parseBody(schema, req.body)` to
@@ -78,6 +83,9 @@ src/
   lib/parseBody.ts        zod body validation -> ApiError VALIDATION
   middleware/errorHandler.ts
   routes/health.ts
+  routes/ai.ts              AI quick-add routes
+  ai/                     model client (Claude Code CLI), prompt, agent run, tracing
+evals/                    golden set and eval runner (see evals/README.md)
 tests/
   app.test.ts
 ```
@@ -193,6 +201,17 @@ another user's tag is never listed, counted or changed. Code: `src/routes/tags.t
   value only. A malformed, unknown or another user's id, or a repeated `tag` key, is `400 VALIDATION` naming `tag`. Search
   stays title-only; tags are never searched.
 - Deleting a task removes its tag links with it; the tags are untouched.
+
+## AI quick add
+
+`POST /api/ai/quick-add` takes `{ "text", "today" }` (1 to 500 characters; today as `YYYY-MM-DD`) and answers `200` with
+`{ draft }`. A draft has a status of `ready` or `needs_human`; a `ready` one carries `title`, `dueDate`, `priority`,
+`tagIds` and `possibleDuplicateOf`. Every failure of the agent is a `needs_human` draft, never a 5xx. Nothing becomes a
+task until `POST /api/ai/drafts/:id/confirm` (`201 { task }`, optional `edits`); a second confirm is `409 CONFLICT`.
+Another user's draft is `404`. Quick add is limited to 10 calls per user per minute (`429 RATE_LIMITED` with
+`Retry-After`). The agent is the pinned Claude Code CLI and reads `CLAUDE_CODE_OAUTH_TOKEN` (also `AI_MODEL`,
+`AI_PROVIDER`, `AI_CLI_PATH`, `AI_TRACE_EXPORTER`, `AI_TRACE_FILE`, all optional). Setup, traces, evals and retention are in
+`docs/runbooks/ai-quick-add.md`.
 
 ## Security and logging
 

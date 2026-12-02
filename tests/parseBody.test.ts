@@ -46,4 +46,18 @@ describe('parseBody (AC-3, AC-5)', () => {
     const two = z.object({ a: z.string('A bad'), b: z.string('B bad') });
     expect(thrown(two, {}).fields).toEqual({ a: 'A bad', b: 'B bad' });
   });
+
+  it('reports the fields of a named wrapper by their own names, and leaves other paths alone', () => {
+    const wrapped = z.object({
+      verdict: z.string('V bad'),
+      correct: z.object({ priority: z.string('P bad') }),
+    });
+    let fields: Record<string, string> | undefined;
+    try {
+      parseBody(wrapped, { correct: {} }, 'correct');
+    } catch (error) {
+      fields = (error as ApiError).fields;
+    }
+    expect(fields).toEqual({ verdict: 'V bad', priority: 'P bad' });
+  });
 });
