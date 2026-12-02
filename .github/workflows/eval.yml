@@ -1,0 +1,49 @@
+name: Quick-add eval
+
+# Runs the real agent (the pinned Claude Code CLI) over the golden set, so it uses the repo secret
+# CLAUDE_CODE_OAUTH_TOKEN and the subscription's usage limits: 36 cases x 3 runs = 108 CLI calls.
+# It is a separate workflow so ci.yml never holds the token (DEC-336, DEC-352).
+# Never switch this to pull_request_target: that would hand the secret to fork code.
+
+on:
+  pull_request:
+    paths:
+      - 'src/ai/**'
+      - 'src/lib/aiDraft.ts'
+      - 'src/lib/aiCalendar.ts'
+      - 'src/lib/titleSimilarity.ts'
+      - 'evals/**'
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    # Same-repo pull requests only: a fork never gets the secret. Scheduled and manual runs are always same-repo.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # npm ci installs the pinned CLI version from package-lock.json.
+      - run: npm ci
+      - run: npm run eval
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: reports/eval/
+          if-no-files-found: ignore

@@ -59,3 +59,40 @@ export function buildTagRows(ownerId: string, count: number) {
     buildTagRow(ownerId, { name: `tag-${slot}`, slot }),
   );
 }
+
+/** A draft row as the model stores it; defaults to a ready draft from a sentence with no tags or duplicate. */
+export interface DraftRowOverrides {
+  inputText: string;
+  today: string;
+  title: string;
+  dueDate: string;
+  priority: TaskPriority;
+  tagIds: Types.ObjectId[];
+  status: 'ready' | 'needs_human' | 'confirming' | 'confirmed' | 'discarded';
+  traceId: string;
+  attempts: number;
+  createdAt: Date;
+}
+
+const DRAFT_ROW_DEFAULTS = {
+  inputText: 'pay rent',
+  today: '2026-03-01',
+  title: 'Pay rent',
+  priority: 'medium',
+  status: 'ready',
+  traceId: 'f'.repeat(32),
+  attempts: 1,
+  createdAt: new Date('2026-03-01T09:00:00.000Z'),
+} satisfies Partial<DraftRowOverrides>;
+
+/** A fresh draft row for the owner, ready for `AiDraft.create`. `updatedAt` follows `createdAt`. */
+export function buildDraftRow(ownerId: string, overrides: Partial<DraftRowOverrides> = {}) {
+  const row = build<Partial<DraftRowOverrides>>(DRAFT_ROW_DEFAULTS, overrides);
+  return {
+    ...row,
+    ownerId: new Types.ObjectId(ownerId),
+    model: 'claude-haiku-5-5',
+    contextCounts: { tags: 0, similarTasks: 0 },
+    updatedAt: row.createdAt,
+  };
+}

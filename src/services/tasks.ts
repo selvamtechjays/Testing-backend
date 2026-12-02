@@ -1,6 +1,7 @@
 import { Types, type PipelineStage } from 'mongoose';
 import { ApiError } from '../lib/apiError.js';
 import { addDaysCapped } from '../lib/calendarDate.js';
+import { rankSimilarTitles } from '../lib/titleSimilarity.js';
 import { TASK_NOT_FOUND } from '../lib/taskId.js';
 import { LIST_QUERY_MESSAGES, TAG_NONE, type ListQuery } from '../lib/taskSearch.js';
 import type { TaskPriority } from '../lib/taskFields.js';
@@ -278,4 +279,24 @@ export async function deleteTask(ownerId: string, taskId: string): Promise<void>
     ownerId: new Types.ObjectId(ownerId),
   });
   if (result.deletedCount === 0) throw new ApiError(404, 'NOT_FOUND', TASK_NOT_FOUND);
+}
+
+/** How many of the owner's newest pending titles are compared when looking for a similar task (DEC-330). */
+const SIMILARITY_CANDIDATES = 500;
+
+/**
+ * Up to 5 of the owner's pending tasks whose title is similar to `query`, best first (DEC-330). Only the owner's
+ * newest 500 pending titles are read, and only ids and titles leave this function.
+ */
+export async function findSimilarPendingTasks(
+  ownerId: string,
+  query: string,
+): Promise<Array<{ id: string; title: string }>> {
+  const rows = await Task.find({ ownerId: new Types.ObjectId(ownerId), status: 'pending' })
+    .sort(NEWEST_FIRST)
+    .limit(SIMILARITY_CANDIDATES)
+    .select({ title: 1 })
+    .lean();
+  const candidates = rows.map((row) => ({ id: row._id.toString(), title: row.title }));
+  return rankSimilarTitles(query, candidates).map(({ id, title }) => ({ id, title }));
 }

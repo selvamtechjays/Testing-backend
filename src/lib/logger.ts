@@ -6,7 +6,16 @@ export type { Logger };
 // Never written to a log whatever the call site passes (DEC-309). Wildcards cover one level each, so a
 // header map nested under a request or response object is covered too.
 // Plain keys take a dot, the hyphenated one needs bracket syntax.
-const PLAIN_KEYS = ['password', 'passwordHash', 'authorization', 'cookie', 'sessionId'];
+// `text` and `inputText` hold the user's quick-add sentence, which is personal data (DEC-339).
+const PLAIN_KEYS = [
+  'password',
+  'passwordHash',
+  'authorization',
+  'cookie',
+  'sessionId',
+  'text',
+  'inputText',
+];
 const REDACT_PATHS = [
   ...PLAIN_KEYS.flatMap((key) => [key, `*.${key}`, `*.*.${key}`]),
   '["set-cookie"]',
